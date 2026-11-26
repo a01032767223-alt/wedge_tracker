@@ -84,7 +84,7 @@ select{background:#222833;color:var(--tx);border:1px solid var(--line);border-ra
     <span style="--c:var(--grn)">추세선 (상단 저항·하단 지지)</span>
     <span style="--c:#fff">● 실시간 기록</span>
   </div>
-  <div class="foot">👆 두 손가락으로 벌리면 확대, 오므리면 축소, 옆으로 밀면 이동합니다. 두 번 탭하면 원래대로 돌아갑니다.<br>세로축이 로그(배율) 눈금이면 같은 간격 = 같은 상승률입니다. 노란 음영 = 그래프가 주장한 2026~2029 구간.</div>
+  <div class="foot">👆 한 손가락으로 누르면 그 시점이 점선으로 표시됩니다(차트 밖을 누르면 해제). 두 손가락으로 벌리면 확대, 오므리면 축소, 옆으로 밀면 이동합니다. 두 번 탭하면 원래대로 돌아갑니다.<br>세로축이 로그(배율) 눈금이면 같은 간격 = 같은 상승률입니다. 노란 음영 = 그래프가 주장한 2026~2029 구간.</div>
 </div>
 
 <div class="gauges">
@@ -233,7 +233,7 @@ function card(k,el,name,color){
   <span class="badge ${s.cls}">${s.msg}</span>`;}
 
 // ===== 6. 메인 차트 =====
-let VIEW={s:'both',sc:'log',r:'all'};
+let VIEW={s:'both',sc:'log',r:'all'};let SEL=null,SELX=null,SELLAB='';
 const cv=$('chart'),ctx=cv.getContext('2d');let GEO=null;
 function draw(){
   const dpr=window.devicePixelRatio||1,W=cv.clientWidth,H=cv.clientHeight;
@@ -276,19 +276,27 @@ function draw(){
     S.filter(p=>p.live&&p.t>=t0).forEach(p=>{ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(X(p.t),Y(p[k]),1.8,0,7);ctx.fill()});
     const last=S[S.length-1];ctx.fillStyle=col;ctx.beginPath();ctx.arc(X(last.t),Y(last[k]),4.5,0,7);ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=1.5;ctx.stroke();});
   // 현재 위치 표시
+  if(SEL!=null&&SEL>=t0&&SEL<=t1){const sp=S.reduce((a,p)=>Math.abs(p.t-SEL)<Math.abs(a.t-SEL)?p:a),sx=X(sp.t);
+    ctx.setLineDash([5,4]);ctx.strokeStyle='rgba(255,255,255,.85)';ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(sx,P.t);ctx.lineTo(sx,P.t+h);ctx.stroke();
+    keys.forEach(k=>{const L=lines(k);ctx.setLineDash([2,3]);ctx.strokeStyle='rgba(255,255,255,.35)';ctx.beginPath();ctx.moveTo(P.l,Y(sp[k]));ctx.lineTo(W-P.r,Y(sp[k]));ctx.stroke();ctx.setLineDash([]);
+      [L.up.at(sp.t),L.lo.at(sp.t)].forEach(v=>{ctx.strokeStyle='#4ade80';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(sx,Y(v),3.5,0,7);ctx.stroke()});
+      ctx.fillStyle=k==='t2'?'#f5c451':'#38d9e8';ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.beginPath();ctx.arc(sx,Y(sp[k]),5,0,7);ctx.fill();ctx.stroke()});
+    ctx.setLineDash([]);SELX=sx;SELLAB=sp.day||tLabel(sp.t);}else{SELX=null}
   const last=S[S.length-1];ctx.fillStyle='#ffb020';ctx.font='bold 12px sans-serif';
   const lx=Math.min(X(last.t)+6,W-P.r-70);ctx.fillText('지금 여기',lx,Y(last[keys[0]])+18);
   ctx.restore();
+  if(SELX!=null){ctx.font='bold 11px sans-serif';const tw=ctx.measureText(SELLAB).width+10,bx=Math.min(Math.max(SELX-tw/2,P.l),W-P.r-tw);
+    ctx.fillStyle='#e8ebf0';ctx.fillRect(bx,H-20,tw,17);ctx.fillStyle='#0b0d10';ctx.fillText(SELLAB,bx+5,H-7);}
 }
 function preset(now){if(VIEW.r==='2023')return[2023,Math.max(2027,now+0.6)];if(VIEW.r==='1y')return[now-1,now+0.25];return[2017,2030]}
 const TMIN=2016.9,TMAX=2030.2,SMIN=0.12;
 function setZoom(a,b){let s=Math.max(SMIN,Math.min(TMAX-TMIN,b-a));if(a<TMIN)a=TMIN;if(a+s>TMAX)a=TMAX-s;VIEW.z=[a,a+s];$('zr').style.display='';draw()}
-function resetZoom(){VIEW.z=null;$('zr').style.display='none';draw()}
+function resetZoom(){VIEW.z=null;SEL=null;$('tip').style.display='none';$('zr').style.display='none';draw()}
 let PZ=null,lastTap=0,DR=null;
 const tAtX=x=>{const g=GEO;return g.t0+(x-g.P.l)/g.w*(g.t1-g.t0)};
 const relX=e=>e.clientX-cv.getBoundingClientRect().left;
 cv.addEventListener('touchstart',e=>{
-  if(e.touches.length===2){e.preventDefault();$('tip').style.display='none';
+  if(e.touches.length===2){e.preventDefault();$('tip').style.display='none';SEL=null;
     const[a,b]=e.touches,mx=(relX(a)+relX(b))/2;
     PZ={d0:Math.abs(relX(a)-relX(b))||1,r:[GEO.t0,GEO.t1],tm:tAtX(mx)};}
   else if(e.touches.length===1){const n=Date.now();if(n-lastTap<300&&VIEW.z){resetZoom()}lastTap=n}
@@ -312,7 +320,8 @@ function showTip(ev){
   if(!GEO||(ev.touches&&ev.touches.length>1)||PZ||DR)return;const rc=cv.getBoundingClientRect(),cx=(ev.touches?ev.touches[0].clientX:ev.clientX)-rc.left;
   const t=GEO.t0+(cx-GEO.P.l)/GEO.w*(GEO.t1-GEO.t0);
   let best=null;GEO.S.forEach(p=>{if(!best||Math.abs(p.t-t)<Math.abs(best.t-t))best=p});
-  const tip=$('tip');if(!best||t<GEO.t0||t>GEO.t1){tip.style.display='none';return}
+  const tip=$('tip');if(!best||t<GEO.t0||t>GEO.t1){tip.style.display='none';SEL=null;draw();return}
+  SEL=best.t;draw();
   let html='<b>'+(best.day||tLabel(best.t))+'</b>'+(best.live?' (실시간)':' (월말)');
   GEO.keys.forEach(k=>{const L=lines(k),lo=L.lo.at(best.t),up=L.up.at(best.t),pos=Math.log(best[k]/lo)/Math.log(up/lo)*100;
     html+=`<br><span style="color:${k==='t2'?'#f5c451':'#38d9e8'}">${k.toUpperCase()}</span> ${money(best[k])} · 위치 ${pos.toFixed(0)}%`});
@@ -320,7 +329,8 @@ function showTip(ev){
   tip.innerHTML=html;tip.style.display='block';
   const x=GEO.X(best.t);tip.style.left=Math.min(Math.max(0,x-70),cv.clientWidth-170)+'px';tip.style.top='8px';}
 cv.addEventListener('mousemove',showTip);cv.addEventListener('touchstart',showTip,{passive:true});cv.addEventListener('touchmove',showTip,{passive:true});
-cv.addEventListener('mouseleave',()=>$('tip').style.display='none');
+cv.addEventListener('mouseleave',()=>{$('tip').style.display='none';SEL=null;draw()});
+function clearSel(){SEL=null;$('tip').style.display='none';draw()}
 
 // ===== 7. 게이지 (아날로그+디지털) =====
 function gauge(id,val,min,max,zones,label){
@@ -391,9 +401,10 @@ function render(){
   ancUI();}
 document.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{VIEW.s=b.dataset.s;document.querySelectorAll('[data-s]').forEach(x=>x.classList.toggle('on',x===b));draw()});
 document.querySelectorAll('[data-sc]').forEach(b=>b.onclick=()=>{VIEW.sc=b.dataset.sc;document.querySelectorAll('[data-sc]').forEach(x=>x.classList.toggle('on',x===b));draw()});
-document.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{VIEW.r=b.dataset.r;VIEW.z=null;$('zr').style.display='none';document.querySelectorAll('[data-r]').forEach(x=>x.classList.toggle('on',x===b));draw()});
+document.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{VIEW.r=b.dataset.r;VIEW.z=null;SEL=null;$('tip').style.display='none';$('zr').style.display='none';document.querySelectorAll('[data-r]').forEach(x=>x.classList.toggle('on',x===b));draw()});
 $('refresh').onclick=()=>load(true);
 $('zr').onclick=resetZoom;
+document.addEventListener('touchstart',e=>{if(SEL!=null&&!cv.contains(e.target))clearSel()},{passive:true});
 window.addEventListener('resize',()=>render());
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)load(false)});
 render();load(false);
